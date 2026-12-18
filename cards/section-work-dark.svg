@@ -11,5 +11,6 @@
 .dr{stroke-dasharray:400;stroke-dashoffset:400;animation:draw 1.4s ease-out both}
 .bl{animation:blink 1.1s step-end infinite}
 .pl{animation:pulse 2s ease-in-out infinite}
-@media (prefers-reduced-motion:reduce){.up,.fd,.gx,.dr,.bl,.pl{animation:none!important;opacity:1!important;transform:none!important;stroke-dashoffset:0!important}}
+.rm{display:none}
+@media (prefers-reduced-motion:reduce){.deco,.typer{display:none}.rm{display:inline}.up,.fd,.gx,.dr,.bl,.pl{animation:none!important;opacity:1!important;transform:none!important;stroke-dashoffset:0!important}}
 </style><text class="fd" x="2" y="30" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11" letter-spacing="1.5" fill="#8590a0">03 — SELECTED WORK</text><rect class="gx" style="animation-delay:0.20s" x="162" y="26" width="718" height="1" fill="#232b36"/></svg>
