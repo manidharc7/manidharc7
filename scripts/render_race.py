@@ -16,13 +16,23 @@ from PIL import ImageFont
 from render_cards import DATA, FOCUS, PROFILE, PROJECTS
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-OUT = os.path.join(ROOT, "cards")
+OUT = os.environ.get("RACE_OUT") or os.path.join(ROOT, "cards")
 FONT_DIR = os.path.join(ROOT, "fonts")
 STATIC = bool(os.environ.get("STATIC"))
 W = 880
 RACE_NUMBER = "07"
 
-DISPLAY = "'Saira', 'Arial Narrow', sans-serif"
+# Font pairs: a display face for the name and titles, a body face for everything else.
+# Each face is a list of (weight, file); weight None means a variable font.
+# fonts/ArchivoExpanded.ttf is a static 700 cut; fonts/Archivo.ttf is variable over 400-500 only.
+FONTSETS = {
+    "archivo": dict(display=("Archivo Expanded", [(700, "ArchivoExpanded.ttf")]), display_weight=700,
+                    body=("Archivo", [(None, "Archivo.ttf")]), body_scale=0.92),
+}
+FONTSET = FONTSETS[os.environ.get("RACE_FONT", "archivo")]
+DISPLAY = f"'{FONTSET['display'][0]}', system-ui, sans-serif"
+BODY = f"'{FONTSET['body'][0]}', system-ui, sans-serif"
+DW = FONTSET["display_weight"]
 MONO = "'JetBrains Mono', ui-monospace, monospace"
 
 THEMES = {
@@ -53,10 +63,16 @@ STATIC_CSS = ".up,.fd,.gx,.pl,.bl{animation:none!important;opacity:1!important;t
 
 
 def _fonts():
-    out = []
-    for fam, fn in (("Saira", "Saira.ttf"), ("JetBrains Mono", "JetBrainsMono.ttf")):
-        b64 = base64.b64encode(open(os.path.join(FONT_DIR, fn), "rb").read()).decode()
-        out.append(f"@font-face{{font-family:'{fam}';font-weight:100 900;src:url(data:font/ttf;base64,{b64}) format('truetype')}}")
+    out, seen = [], set()
+    faces = [FONTSET["display"], FONTSET["body"], ("JetBrains Mono", [(None, "JetBrainsMono.ttf")])]
+    for fam, files in faces:
+        for weight, fn in files:
+            if (fam, fn) in seen:
+                continue
+            seen.add((fam, fn))
+            b64 = base64.b64encode(open(os.path.join(FONT_DIR, fn), "rb").read()).decode()
+            out.append(f"@font-face{{font-family:'{fam}';font-weight:{weight or '100 900'};"
+                       f"src:url(data:font/ttf;base64,{b64}) format('truetype')}}")
     return "".join(out)
 
 
@@ -64,22 +80,39 @@ FONT_CSS = _fonts()
 _fcache = {}
 
 
-def tw(text, size, weight=500, mono=False, spacing=0.0):
+def tw(text, size, weight=400, mono=False, spacing=0.0, face="body"):
     """Text width in px using the embedded fonts (plus letter-spacing)."""
     if mono:
         return len(text) * (size * 0.6 + spacing)
-    if weight not in _fcache:
-        f = ImageFont.truetype(os.path.join(FONT_DIR, "Saira.ttf"), 200)
-        f.set_variation_by_axes([weight])
-        _fcache[weight] = f
-    return _fcache[weight].getlength(text) * size / 200 + len(text) * spacing
+    key = (face, weight)
+    if key not in _fcache:
+        files = FONTSET[face][1]
+        var = [fn for w, fn in files if w is None]
+        if var:
+            f = ImageFont.truetype(os.path.join(FONT_DIR, var[0]), 200)
+            f.set_variation_by_axes([weight])
+        else:  # static files: take the closest weight
+            fn = min(files, key=lambda wf: abs(wf[0] - weight))[1]
+            f = ImageFont.truetype(os.path.join(FONT_DIR, fn), 200)
+        _fcache[key] = f
+    return _fcache[key].getlength(text) * size / 200 + len(text) * spacing
+
+
+def bs(size):
+    """Body size, scaled for the chosen body face (wider faces get a little smaller)."""
+    return round(size * FONTSET["body_scale"], 1)
+
+
+def fit(text, max_px, size, weight, face="display"):
+    """Largest size up to `size` at which `text` fits in `max_px`."""
+    return min(size, round(size * max_px / max(tw(text, size, weight, face=face), 1), 1))
 
 
 def wrap(text, max_px, size, weight=400):
     lines, line = [], ""
     for word in text.split():
         trial = f"{line} {word}".strip()
-        if line and tw(trial, size, weight) > max_px:
+        if line and tw(trial, size, weight, face="body") > max_px:
             lines.append(line)
             line = word
         else:
@@ -137,8 +170,9 @@ def tags(t, x, y, items, max_w, delay):
 
 
 def typewriter(t, x, y, phrases, size, weight, color, begin=1.2):
+    """Role line in the body face; types each phrase, holds, erases, loops."""
     if STATIC:
-        return f'<text x="{x}" y="{y}" font-family="{DISPLAY}" font-weight="{weight}" font-size="{size}" fill="{color}">{escape(phrases[0])}</text>'
+        return f'<text x="{x}" y="{y}" font-family="{BODY}" font-weight="{weight}" font-size="{size}" fill="{color}">{escape(phrases[0])}</text>'
     TYPE, ERASE, HOLD, GAP = 0.06, 0.025, 2.4, 0.3
     events, clock = [], 0.0
     for i, ph in enumerate(phrases):
@@ -161,11 +195,11 @@ def typewriter(t, x, y, phrases, size, weight, color, begin=1.2):
         out.append(f'<clipPath id="rt{i}"><rect x="{x - 2}" y="{y - 24}" height="32" width="0"><animate attributeName="width" calcMode="discrete" '
                    f'values="{";".join(f"{v + (2 if v else 0):.1f}" for v in widths)}" keyTimes="{";".join(f"{v:.5f}" for v in times)}" '
                    f'dur="{total:.2f}s" begin="{begin}s" repeatCount="indefinite"/></rect></clipPath>'
-                   f'<text clip-path="url(#rt{i})" x="{x}" y="{y}" font-family="{DISPLAY}" font-weight="{weight}" font-size="{size}" fill="{color}">{escape(ph)}</text>')
+                   f'<text clip-path="url(#rt{i})" x="{x}" y="{y}" font-family="{BODY}" font-weight="{weight}" font-size="{size}" fill="{color}">{escape(ph)}</text>')
     cursor = (f'<rect class="bl" x="{x + 3}" y="{y - 16}" width="2" height="20" fill="{t["red"]}"><animate attributeName="x" calcMode="discrete" '
               f'values="{";".join(f"{x + w + 3:.1f}" for _, _, w in events)}" keyTimes="{";".join(f"{tm / total:.5f}" for tm, _, _ in events)}" '
               f'dur="{total:.2f}s" begin="{begin}s" repeatCount="indefinite"/></rect>')
-    plain = f'<text class="rm" x="{x}" y="{y}" font-family="{DISPLAY}" font-weight="{weight}" font-size="{size}" fill="{color}">{escape(phrases[0])}</text>'
+    plain = f'<text class="rm" x="{x}" y="{y}" font-family="{BODY}" font-weight="{weight}" font-size="{size}" fill="{color}">{escape(phrases[0])}</text>'
     return f'<g class="typer">{"".join(out)}{cursor}</g>{plain}'
 
 
@@ -219,7 +253,7 @@ def hero(theme):
             f'<text x="584" y="{y + 26}" font-family="{MONO}" font-size="11" fill="{t["muted"]}">{i + 1}</text>'
             f'<rect x="600" y="{y + 9}" width="2" height="24" fill="{t[c]}"/>'
             f'<text x="612" y="{y + 17}" font-family="{MONO}" font-size="9.5" letter-spacing="1.4" fill="{t["muted"]}">{k}</text>'
-            f'<text x="612" y="{y + 34}" font-family="{DISPLAY}" font-weight="500" font-size="15" fill="{t["red"] if c == "red" else t["ink"]}">{escape(v)}</text></g>')
+            f'<text x="612" y="{y + 34}" font-family="{BODY}" font-weight="500" font-size="{bs(14.5)}" fill="{t["red"] if c == "red" else t["ink"]}">{escape(v)}</text></g>')
         # a fastest-lap highlight that runs down the tower once per cycle
         tower.append(smil(f'<rect class="deco" x="576" y="{y + 4}" width="256" height="36" rx="3" fill="{t["purple"]}" opacity="0">'
                           f'<animate attributeName="opacity" values="0;0;.13;0;0" keyTimes="0;{(3.2 + i * 0.45) / CYCLE:.3f};{(3.4 + i * 0.45) / CYCLE:.3f};'
@@ -230,14 +264,14 @@ def hero(theme):
              + smil(f'<path class="deco" d="{path}" fill="none" stroke="{t["red"]}" stroke-width="1.5" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="100">'
                     f'<animate attributeName="stroke-dashoffset" values="100;0;0;-100" keyTimes="0;.55;.8;1" dur="{CYCLE}s" begin="{OUT_AT}s" repeatCount="indefinite"/></path>')
              + label(t, 40, 296, "SPEED TRACE", delay=0.8, size=9.5) + label(t, 840, 296, "LAP TELEMETRY", anchor="end", delay=0.8, size=9.5))
-    summary = "".join(f'<text class="up" {dl(0.6 + i * 0.08)} x="40" y="{212 + i * 22}" font-family="{DISPLAY}" font-size="16" fill="{t["soft"]}">{escape(s)}</text>'
+    summary = "".join(f'<text class="up" {dl(0.6 + i * 0.08)} x="40" y="{212 + i * 22}" font-family="{BODY}" font-size="{bs(16)}" fill="{t["soft"]}">{escape(s)}</text>'
                       for i, s in enumerate(PROFILE["summary"]))
     body = f"""
 {''.join(lights)}{status}
 {label(t, 840, 48, '#' + RACE_NUMBER + ' · ' + PROFILE['handle'].upper(), anchor='end')}
 <rect class="gx" {dl(0.1)} x="40" y="62" width="500" height="1" fill="{t['rule']}"/>
-<text class="up" {dl(0.15)} x="38" y="126" font-family="{DISPLAY}" font-weight="600" font-size="54" letter-spacing="-.5" fill="{t['ink']}">{escape(PROFILE['name'])}</text>
-<g class="up" {dl(0.3)}>{typewriter(t, 40, 168, PROFILE['roles'], 23, 500, t['red'])}</g>
+<text class="up" {dl(0.15)} x="38" y="126" font-family="{DISPLAY}" font-weight="{DW}" font-size="{fit(PROFILE['name'], 500, 54, DW)}" letter-spacing="-.5" fill="{t['ink']}">{escape(PROFILE['name'])}</text>
+<g class="up" {dl(0.3)}>{typewriter(t, 40, 168, PROFILE['roles'], bs(22), 500, t['red'])}</g>
 {summary}
 {''.join(tower)}
 {trace}
@@ -251,8 +285,8 @@ def sectors(theme):
     LAP = 7.5
     for i, (_, title, desc, tools) in enumerate(FOCUS):
         x, d0, color = 40 + i * 280, 0.2 + i * 0.12, t[SECTORS[i]]
-        lines = wrap(desc, col_w, 14.5)
-        text = "".join(f'<text class="up" {dl(d0 + 0.15)} x="{x}" y="{130 + j * 21}" font-family="{DISPLAY}" font-size="14.5" fill="{t["soft"]}">{escape(l)}</text>'
+        lines = wrap(desc, col_w, bs(14.5))
+        text = "".join(f'<text class="up" {dl(d0 + 0.15)} x="{x}" y="{130 + j * 21}" font-family="{BODY}" font-size="{bs(14.5)}" fill="{t["soft"]}">{escape(l)}</text>'
                        for j, l in enumerate(lines))
         tg, end = tags(t, x, 130 + len(lines) * 21 - 4, tools, col_w, d0 + 0.3)
         bottom = max(bottom, end)
@@ -262,7 +296,7 @@ def sectors(theme):
                 f'<animate attributeName="width" values="0;0;{col_w};{col_w};0" keyTimes="0;{a:.3f};{b:.3f};.97;1" dur="{LAP}s" begin="1s" repeatCount="indefinite"/></rect>')
         cols.append(
             f'<g class="up" {dl(d0)}>' + label(t, x, 68, f"SECTOR {i + 1}", color, cls="")
-            + f'<text x="{x}" y="90" font-family="{DISPLAY}" font-weight="600" font-size="21" fill="{t["ink"]}">{escape(title)}</text></g>'
+            + f'<text x="{x}" y="90" font-family="{DISPLAY}" font-weight="{DW}" font-size="{fit(title, col_w, 20, DW)}" fill="{t["ink"]}">{escape(title)}</text></g>'
             f'<rect class="gx" {dl(d0 + 0.1)} x="{x}" y="100" width="{col_w}" height="2" fill="{t["rule"]}"/>'
             + fill + text + tg)
     body = label(t, 40, 40, "01 — SECTORS · WHAT I DO") + "".join(cols)
@@ -283,9 +317,9 @@ def strategy(theme):
         color = t["stints"][min(i, len(t["stints"]) - 1)]
         stints.append(f'<rect class="gx" {dl(0.3 + i * 0.1)} x="{x:.1f}" y="{y}" width="{max(w - 4, 1.5):.1f}" height="6" rx="1" fill="{color}"/>')
         pct = f"{100 * v / total:.0f}%" if v / total >= 0.01 else "<1%"
-        name_w = tw(lang, 14.5, 500)
+        name_w = tw(lang, bs(14.5), 500)
         legend.append(f'<g class="up" {dl(0.7 + i * 0.06)}><circle cx="{lx + 6}" cy="114" r="5.5" fill="none" stroke="{color}" stroke-width="2.5"/>'
-                      f'<text x="{lx + 18}" y="119" font-family="{DISPLAY}" font-weight="500" font-size="14.5" fill="{t["ink"]}">{escape(lang)}</text>'
+                      f'<text x="{lx + 18}" y="119" font-family="{BODY}" font-weight="500" font-size="{bs(14.5)}" fill="{t["ink"]}">{escape(lang)}</text>'
                       f'<text x="{lx + 23 + name_w:.1f}" y="119" font-family="{MONO}" font-size="11.5" fill="{t["muted"]}">{escape(pct)}</text></g>')
         lx += 23 + name_w + tw(pct, 11.5, mono=True) + 24
         x += w
@@ -325,15 +359,15 @@ def grid_slot(theme, i, key, repo, title, desc, stack, badge):
     else:
         tag = label(t, cw - 24, 39, f"★ {stars}", anchor="end", cls="") if stars else ""
     d0 = 0.2 + i * 0.12
-    lines = wrap(desc, cw - 48, 14.5)
-    text = "".join(f'<text x="24" y="{122 + j * 21}" font-family="{DISPLAY}" font-size="14.5" fill="{t["soft"]}">{escape(l)}</text>'
+    lines = wrap(desc, cw - 48, bs(14.5))
+    text = "".join(f'<text x="24" y="{122 + j * 21}" font-family="{BODY}" font-size="{bs(14.5)}" fill="{t["soft"]}">{escape(l)}</text>'
                    for j, l in enumerate(lines))
     tg, _ = tags(t, 24, ch - 40, stack, cw - 48, d0 + 0.25)
     body = (f'<g class="up" {dl(d0)}>'
             f'<rect x="24" y="24" width="32" height="20" rx="3" fill="none" stroke="{t["rule"]}"/>'
             f'<text x="40" y="38.5" text-anchor="middle" font-family="{MONO}" font-size="11" fill="{t["ink"]}">P{i + 1}</text>'
             f'{tag}'
-            f'<text x="24" y="76" font-family="{DISPLAY}" font-weight="600" font-size="22" fill="{t["ink"]}">{escape(title)} '
+            f'<text x="24" y="76" font-family="{DISPLAY}" font-weight="{DW}" font-size="{fit(title, cw - 80, 21, DW)}" fill="{t["ink"]}">{escape(title)} '
             f'<tspan font-family="{MONO}" font-size="13" fill="{t["muted"]}">↗</tspan></text>'
             f'<text x="24" y="92" font-family="{MONO}" font-size="9.5" letter-spacing=".6" fill="{t["muted"]}">{escape(repo)}</text>'
             f'{text}</g>{tg}')

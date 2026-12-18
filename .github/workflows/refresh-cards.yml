@@ -27,6 +27,7 @@ jobs:
       - run: pip install -r scripts/requirements.txt
       - run: python scripts/fetch_github.py
       - run: python scripts/render_cards.py
+      - run: python scripts/render_race.py
       - uses: stefanzweifel/git-auto-commit-action@v5
         with:
           commit_message: "chore: refresh profile cards [skip ci]"
