@@ -1,0 +1,33 @@
+name: Refresh profile cards
+
+# Re-counts languages, repos, live apps and stars, then redraws the cards.
+# Runs daily at 05:30 UTC, on every push to main, and on demand ("Run workflow").
+
+"on":
+  schedule:
+    - cron: "30 5 * * *"
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  cards:
+    runs-on: ubuntu-latest
+    env:
+      GH_PROFILE_USER: ${{ github.repository_owner }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r scripts/requirements.txt
+      - run: python scripts/fetch_github.py
+      - run: python scripts/render_cards.py
+      - uses: stefanzweifel/git-auto-commit-action@v5
+        with:
+          commit_message: "chore: refresh profile cards [skip ci]"
+          file_pattern: "data/github.json cards/*.svg"

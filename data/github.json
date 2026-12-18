@@ -1,0 +1,48 @@
+{
+  "user": "manidharc7",
+  "fetched_at": "2026-12-18T08:05:40+00:00",
+  "public_repos": 28,
+  "notebook_repos": 7,
+  "live_apps": [
+    "https://ai-finance-controller-phi.vercel.app",
+    "https://portfolio-manidhar-ch.vercel.app"
+  ],
+  "stars": {
+    "AI-Finance-Controller": 0,
+    "backend": 0,
+    "CI-CD_Test": 0,
+    "credit-risk-scorecard-main": 1,
+    "Hospital_Management": 0,
+    "ISI-2026-Group1-Property-Valuation": 2,
+    "Peer-graded-Assignment-Bash-Make-Git-and-GitHub": 0,
+    "Portfolio_ManidharCh": 0,
+    "practical6_AWS": 0,
+    "PRODIGY_DS_01": 0,
+    "PRODIGY_DS_02": 0,
+    "PRODIGY_DS_03": 0,
+    "PRODIGY_DS_04": 0,
+    "PRODIGY_DS_05": 0,
+    "research-paper-backend": 0,
+    "research-paper-deployment": 0,
+    "research-paper-frontend": 0,
+    "Research_jornal_management_fullstack": 0,
+    "s207": 0,
+    "s207-ecomm-backend-docker": 0,
+    "s207-ecomm-frontend-docker": 0,
+    "s207_labinsem_1": 0,
+    "s207_practical2_back": 0,
+    "s207_practical2_front": 0,
+    "SDP-news-aggregator-FASD": 0,
+    "SDP2-news-aggregator-FASD": 0,
+    "Travel-Booking-System": 0,
+    "Y23FSAD-SDP-25-31813-CLIENT": 0
+  },
+  "languages": {
+    "TypeScript": 607796,
+    "Python": 319161,
+    "JavaScript": 240863,
+    "Java": 142470,
+    "Shell": 16963,
+    "Standard ML": 6289
+  }
+}
